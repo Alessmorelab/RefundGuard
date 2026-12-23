@@ -5,6 +5,10 @@ class LabError(Exception):
     """预期的业务拒绝。"""
 
 
+class NotFound(LabError, LookupError):
+    """指定的订单、工单或审批任务不存在。"""
+
+
 class Forbidden(LabError):
     """审批人角色不符合要求。"""
 

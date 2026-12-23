@@ -2,11 +2,11 @@
 
 在项目根目录运行 `make setup`，再运行 `uv run pytest -q tests/test_infrastructure.py`。基建通过后，打开 [练习入口](src/refund_guard/domain/labs.py)、[领域异常](src/refund_guard/domain/errors.py) 和 [验收用例](tests/test_phase1_labs.py)。启动、迁移及重新填充数据见 [README](README.md)。
 
-每关只需填写相应 TODO，保留公开函数签名。会话工厂创建独立的异步会话，调用结束后返回的 ORM 对象需能直接读取字段。审计记录使用工单 ID 关联。订单的 `version` 表示余额变更次数所用的并发版本，工单的 `request_version` 表示送审内容的修订版，两者用途不同。
+三关已实现。可用 `make demo` 观察完整流程，用 `make check` 验收。会话工厂创建独立的异步会话，调用结束后返回的 ORM 对象需能直接读取字段。审计记录使用工单 ID 关联。订单的 `version` 表示余额变更次数所用的并发版本，工单的 `request_version` 表示送审内容的修订版，两者用途不同。
 
 ## 第一关 · 谁可以做决定
 
-入口为 `decide_approval`，初始文件第 12 行，TODO 在第 28 行。
+入口为 `decide_approval`。
 
 ```sh
 uv run pytest -q tests/test_phase1_labs.py -k lab1
@@ -56,4 +56,4 @@ uv run pytest -q tests/test_phase1_labs.py -k lab3
 
 并发用例分别持有不同 PostgreSQL 后端连接，用屏障同时释放请求，最后从新事务检查持久化结果。没有共享外层回滚事务。审计故障用例在独立临时库给新审计记录加上必定失败的约束，检查失败后是否留下半完成的状态。
 
-初始状态下，三关应分别有 9、13、5 个失败，异常消息应对应本关函数名。连库、迁移、导入失败都需要先排查环境。验证最终结果时运行 `uv run pytest -q`，全部测试都应通过。
+如果遇到连库、迁移或导入失败，先排查环境。验证最终结果时运行 `uv run pytest -q`，全部测试都应通过。

@@ -3,11 +3,13 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from refund_guard.persistence.clients import engine_for, sessions_for
 from refund_guard.persistence.models import Order, PolicyChunk, Shipment
+from refund_guard.retrieval.policy import features
 
 # 实付、已退、物流状态、签收距今小时。覆盖七天前后和极小余额。
 CASES = (
@@ -131,6 +133,8 @@ async def seed(session: AsyncSession) -> None:
     ):
         stmt = insert(table).values(list(rows)).on_conflict_do_nothing(index_elements=key)
         await session.execute(stmt)
+    for policy in await session.scalars(select(PolicyChunk).where(PolicyChunk.embedding.is_(None))):
+        policy.embedding = features(policy.title + " " + policy.content)
 
 
 async def main():

@@ -166,3 +166,70 @@ class AuditLog(Base):
     actor: Mapped[str]
     details: Mapped[dict[str, object]] = mapped_column(server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AgentThread(Base):
+    __tablename__ = "agent_threads"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    owner: Mapped[str] = mapped_column(index=True)
+    revision: Mapped[int] = mapped_column(server_default="0")
+    phase: Mapped[str] = mapped_column(server_default="chat")
+    graph_id: Mapped[str | None]
+    ticket_id: Mapped[str | None] = mapped_column(ForeignKey("after_sales_tickets.id"), unique=True)
+    context: Mapped[dict[str, object]] = mapped_column(server_default=text("'{}'::jsonb"))
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class AgentTurn(Base):
+    __tablename__ = "agent_turns"
+    __table_args__ = (UniqueConstraint("thread_id", "message_id", name="agent_once"),)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    thread_id: Mapped[str] = mapped_column(ForeignKey("agent_threads.id"))
+    message_id: Mapped[str]
+    payload: Mapped[dict[str, object]]
+    status: Mapped[str] = mapped_column(index=True)
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AgentEvent(Base):
+    __tablename__ = "agent_events"
+    seq: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    thread_id: Mapped[str] = mapped_column(ForeignKey("agent_threads.id"), index=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("agent_turns.id"))
+    kind: Mapped[str]
+    data: Mapped[dict[str, object]]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AgentPreference(Base):
+    __tablename__ = "agent_preferences"
+    owner: Mapped[str] = mapped_column(primary_key=True)
+    style: Mapped[str]
+
+
+class PolicyVector(Base):
+    __tablename__ = "policy_vectors"
+    chunk_id: Mapped[int] = mapped_column(
+        ForeignKey("policy_chunks.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str] = mapped_column(primary_key=True)
+    digest: Mapped[str]
+    embedding: Mapped[list[float]] = mapped_column(Vector(512))
+
+
+def rejection_note():
+    """用当前工单与审批版本关联首次拒绝时保存的说明。"""
+    from sqlalchemy import select
+
+    return (
+        select(AuditLog.details["reason"].astext)
+        .where(
+            AuditLog.ticket_id == Ticket.id,
+            AuditLog.event == "REJECTED",
+            AuditLog.details["task_id"].astext == ApprovalTask.id,
+        )
+        .correlate(Ticket, ApprovalTask)
+        .limit(1)
+        .scalar_subquery()
+    )

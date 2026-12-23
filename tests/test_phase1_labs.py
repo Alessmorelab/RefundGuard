@@ -140,7 +140,9 @@ async def assert_decision(sessions, expected, actor=None):
         return task
 
 
-async def assert_refunds(sessions, *, winner=None, states=("APPROVED",), refunded=0, dormant=()):
+async def assert_refunds(
+    sessions, *, winner=None, key=None, states=("APPROVED",), refunded=0, dormant=()
+):
     """在新事务中核对余额、订单版本、完整流水、每张工单和全部审计。"""
     async with sessions() as session:
         order = await session.get(Order, "order")
@@ -152,7 +154,7 @@ async def assert_refunds(sessions, *, winner=None, states=("APPROVED",), refunde
         if winner:
             row = rows[0]
             assert (row.ticket_id, row.order_id, row.amount_cents) == (winner, "order", 8000)
-            assert row.idempotency_key == f"key-{winner}"
+            assert row.idempotency_key == (key or f"key-{winner}")
             assert row.request_fingerprint.strip()
         expected = []
         for i, state in enumerate(states, 1):
@@ -366,3 +368,51 @@ async def test_lab3_retryable_failure(sessions, monkeypatch):
         sessions, ticket_id="T1", amount_cents=8000, idempotency_key="key-T1"
     )
     await assert_refunds(sessions)
+
+
+async def test_lab2_used_key_precedes_amount_validation(sessions):
+    await arrange(sessions)
+    await refund(sessions)
+    for amount in (0, -1, 8000.0, True, "8000"):
+        with pytest.raises(IdempotencyConflict):
+            await refund(sessions, amount=amount)
+    await assert_refunds(sessions, winner="T1")
+
+
+async def test_lab2_shared_key_race(db, sessions):
+    states = ("APPROVED", "APPROVED")
+    await arrange(sessions, states=states)
+    results = await race(db, refund, [{"ticket": t, "key": "shared"} for t in ("T1", "T2")])
+    assert sum(isinstance(r, IdempotencyConflict) for r in results) == 1
+    (winner,) = [r for r in results if isinstance(r, RefundLedger)]
+    assert winner.idempotency_key == "shared"
+    assert (await refund(sessions, ticket=winner.ticket_id, key="shared")).id == winner.id
+    await assert_refunds(sessions, states=states, winner=winner.ticket_id, key="shared")
+
+
+async def test_lab2_same_ticket_different_keys(db, sessions):
+    await arrange(sessions)
+    results = await race(db, refund, [{"key": "first"}, {"key": "second"}])
+    assert sum(isinstance(r, IdempotencyConflict) for r in results) == 1
+    (winner,) = [r for r in results if isinstance(r, RefundLedger)]
+    await assert_refunds(sessions, winner="T1", key=winner.idempotency_key)
+
+
+async def test_phase1_demo(sessions):
+    """在独立数据库中跑通审批、重启恢复、请求重放和审计。"""
+    await arrange(sessions, states=("PENDING",))
+    print("\n订单实付 100.00 元，工单 T1 申请退款 80.00 元")
+    task = await decide(sessions)
+    assert task.status == "APPROVED"
+    print(f"{task.decision_by} 已批准，审批事务已提交")
+
+    assert await labs.recover_pending_resumes(sessions) == 1
+    first = await assert_refunds(sessions, winner="T1")
+    print(f"重启后恢复 1 笔，流水号 {first.id}，剩余可退 20.00 元")
+
+    replay = await decide(sessions, actor="bob")
+    assert replay.decision_by == "alice"
+    assert (await refund(sessions)).id == first.id
+    assert await labs.recover_pending_resumes(sessions) == 0
+    await assert_refunds(sessions, winner="T1")
+    print("重复审批、退款和扫描后仍只有一笔流水，两条审计记录")

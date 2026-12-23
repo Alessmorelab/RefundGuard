@@ -4,9 +4,11 @@ from uuid import uuid4
 import pytest
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from redis.asyncio import Redis
 from redis.exceptions import ConnectionError
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import command
 from refund_guard.api.main import create_app
@@ -34,7 +36,7 @@ async def test_migration(db):
             text("SELECT tablename FROM pg_tables WHERE schemaname='public'")
         )
         assert set(tables) == set(Base.metadata.tables) | {"alembic_version"}
-        assert await conn.scalar(text("SELECT version_num FROM alembic_version")) == "0001"
+        assert await conn.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
         assert await conn.scalar(text("SELECT extversion FROM pg_extension WHERE extname='vector'"))
         assert await conn.scalar(text("SELECT '[1,2]'::vector <-> '[4,6]'::vector")) == 5
         assert "USING gin (tokens_tsv)" in await conn.scalar(
@@ -146,3 +148,24 @@ async def test_atomic_bucket_and_refill(cache):
         assert not await take_token(cache, key, capacity=5, per_second=0.1)
     finally:
         await cache.delete(key)
+
+
+async def test_offline_dependencies_return_503():
+    # 端口 9 没有服务，两项依赖都会拒绝连接。
+    engine = create_async_engine("postgresql+asyncpg://test@127.0.0.1:9/test")
+    app = create_app(engine, Redis(host="127.0.0.1", port=9))
+
+    @app.get("/bug")
+    async def bug():
+        return {}["程序错误"]
+
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            for path in ("overview", "orders", "orders/ORD-0001"):
+                response = await client.get("/api/v1/" + path)
+                assert response.status_code == 503, path
+                assert "暂不可用" in response.json()["detail"]
+            assert (await client.get("/bug")).status_code == 500
+    finally:
+        await engine.dispose()

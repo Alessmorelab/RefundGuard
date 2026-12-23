@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>RefundGuard · 售后助手</title>
+    <link rel="stylesheet" href="/static/style.css?v=8" />
+    <link rel="icon" href="/static/logo.svg" />
+    <script src="/static/agent.js?v=9" defer></script>
+    <script src="/static/cases.js?v=8" defer></script>
+    <script src="/static/app.js?v=8" defer></script>
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div class="brand">
+        <img
+          alt=""
+          width="36"
+          height="36"
+          src="/static/logo.svg"
+        />RefundGuard<button
+          class="bare mobile"
+          id="closeMenu"
+          aria-label="收起菜单"
+        >
+          <svg><use href="/static/icons.svg?v=8#x" /></svg>
+        </button>
+      </div>
+      <nav aria-label="售后功能"></nav>
+      <section class="recents">
+        <div class="links">
+          <small>最近对话</small
+          ><button
+            class="bare"
+            id="history"
+            aria-label="全部对话"
+            title="全部对话"
+          >
+            <svg><use href="/static/icons.svg?v=8#history" /></svg>
+          </button>
+        </div>
+        <div id="sessions"></div>
+      </section>
+      <footer>
+        <button id="settings" class="bare">
+          <svg><use href="/static/icons.svg?v=8#settings-2" /></svg>API 设置
+        </button>
+        <div class="profile">
+          <b>RG</b><span>售后工作台<small>本地模拟环境</small></span
+          ><a
+            href="/docs"
+            target="_blank"
+            rel="noopener"
+            title="API 文档"
+            aria-label="API 文档"
+            ><svg><use href="/static/icons.svg?v=8#code-xml" /></svg
+          ></a>
+        </div>
+      </footer>
+    </aside>
+    <button aria-label="关闭导航" id="shade" hidden></button>
+    <main>
+      <header>
+        <div>
+          <button
+            class="bare mobile"
+            id="menu"
+            aria-label="展开菜单"
+            aria-controls="sidebar"
+            aria-expanded="false"
+          >
+            <svg><use href="/static/icons.svg?v=8#menu" /></svg></button
+          ><strong id="crumb"></strong><span id="health">连接中</span>
+        </div>
+        <div>
+          <button id="traceButton" class="bare" hidden>
+            <svg><use href="/static/icons.svg?v=8#activity" /></svg>执行详情
+          </button>
+          <button
+            id="refresh"
+            class="bare"
+            title="刷新数据"
+            aria-label="刷新数据"
+          >
+            <svg><use href="/static/icons.svg?v=8#refresh-cw" /></svg>
+          </button>
+          <button id="newThread">
+            <svg><use href="/static/icons.svg?v=8#plus" /></svg>新对话
+          </button>
+        </div>
+      </header>
+      <article>
+        <section id="title"></section>
+        <section id="stats"></section>
+        <section id="panel"></section>
+      </article>
+    </main>
+    <dialog aria-labelledby="dialogTitle"></dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>
